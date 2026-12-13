@@ -1,32 +1,24 @@
 import "./App.css";
-import Banner from "./components/Banner";
-import Footer from "./components/Footer";
 import HeaderComponent from "./components/Header";
 import Info from "./components/Info";
 import Invitation from "./components/Invitation";
 
-function App() {  
+function App() {
   return (
     <>
       <HeaderComponent />
       <section>
-        <h2>“</h2>
-        <p>
-          Cuando nuestras almas se encontraron, el universo nos sonrió y esa
-          sonrisa encendió el fuego que hay en nuestro corazón.  <br/>En el aire flota
-          la magia que nos conecta y ésta fluye como el agua guiando nuestro
-          camino. Por eso hoy nos elegimos para sembrar nuestro amor en la
-          tierra, para que lo nutra y fortalezca, haciendo ésta unión sagrada
-          fuerte y firme como un gran roble. <br/>Hoy nos elegimos no solo el uno al
-          otro, sino también a ustedes, que son parte esencial de este viaje.
-          Juntos, celebraremos una unión que trasciende lo físico y se ancla en
-          lo eterno.
-        </p>
+        <div className="tex-box">
+          Un momento de felicidad se disfruta mucho más cuando se comparte con quienes forman parte de nuestra vida. Por eso queremos que nos acompañen en un día tan importante para nosotros.
+          Queremos brindar por estos 12 años que nos trajeron hasta hoy, disfrutar el presente y empezar un nuevo camino junto a quienes estuvieron y siguen estando a nuestro lado.
+          Los esperamos en nuestro casamiento.
+        </div>
+        <div className="img-box">
+          <img src="assets/icons/wine.webp" alt="wine" />
+        </div>
       </section>
-      <Banner/>
-      <Info/>
-      <Invitation/>
-      <Footer/>
+      <Info />
+      <Invitation />
     </>
   );
 }

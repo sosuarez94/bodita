@@ -1,155 +1,175 @@
-// Invitation.tsx
 import React, { useEffect, useState } from "react";
-import { getQueryParams } from "../utils/paramsHook";
-import { getConfirmedData, postConfirmation } from "../services/api";
-
-interface Option {
-  id: string;
-  label: string;
-  checked: boolean;
-  disabled: boolean;
-}
+import {
+  getInvitation,
+  postConfirmation,
+  type InvitationData,
+  type InvitationPerson,
+} from "../services/api";
+import { getInvitationParams } from "../utils/paramsHook";
 
 const Invitation: React.FC = () => {
-  const [options, setOptions] = useState<Option[]>([]);
-  const [telefono, setTelefono] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [sendLoading, setSendLoading] = useState<boolean>(false);
+  const [invitation, setInvitation] = useState<InvitationData | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [sendLoading, setSendLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [allConfirmed, setAllConfirmed] = useState<boolean>(false);
-  telefono
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    const controller = new AbortController();
+    const { id, telefono } = getInvitationParams();
 
-  const fetchData = async () => {
-    const { telefono, id } = getQueryParams();
-
-    if (!telefono || !id) {
+    if (!id || !telefono) {
       setError("Faltan parámetros en la URL");
       setLoading(false);
       return;
     }
 
-    try {
-      const data = await getConfirmedData(telefono, id);
-      //console.log(data);
+    const fetchInvitation = async () => {
+      try {
+        const data = await getInvitation(id, telefono, controller.signal);
+        if (!controller.signal.aborted) setInvitation(data);
+      } catch (fetchError) {
+        if (!controller.signal.aborted) {
+          setError(
+            fetchError instanceof Error
+              ? fetchError.message
+              : "No se pudo cargar la invitación.",
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
 
-      const personasOriginales: string[] =
-        data.personasOriginales?.split(",").map((p: any) => p.trim()) ?? [];
-      const nombresConfirmados: string[] =
-        data.nombresConfirmadosParaID?.split(",").map((p: any) => p.trim().toLowerCase()) ?? [];
+    void fetchInvitation();
 
-      const mapped = personasOriginales.map((name, index) => {
-        const yaConfirmado = nombresConfirmados.includes(name.toLowerCase());
-        return {
-          id: `check${index}`,
-          label: name,
-          checked: yaConfirmado,
-          disabled: yaConfirmado,
-        };
-      });
+    return () => controller.abort();
+  }, []);
 
-      setOptions(mapped);
+  const alreadyConfirmed = invitation?.cantidadConfirmados ?? 0;
+  const remaining = invitation
+    ? invitation.cantidad - alreadyConfirmed
+    : 0;
+  const allConfirmed = invitation !== null && remaining === 0;
 
-      // si TODOS están confirmados, deshabilitamos todo
-      const todosConfirmados = mapped.every((o) => o.disabled);
-      setAllConfirmed(todosConfirmados);
+  const handleToggle = (person: InvitationPerson) => {
+    if (sendLoading || allConfirmed || person.index < alreadyConfirmed) return;
 
-      setTelefono(telefono); // guardamos telefono para enviar después
-    } catch (err: any) {
-      setError(err.message || "Error desconocido");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleToggle = (index: number) => {
-    const updated = [...options];
-    updated[index].checked = !updated[index].checked;
-    setOptions(updated);
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(person.index)) {
+        next.delete(person.index);
+      } else if (next.size < remaining) {
+        next.add(person.index);
+      }
+      return next;
+    });
   };
 
   const handleConfirm = async () => {
-    const { telefono } = getQueryParams();
+    if (sendLoading) return;
 
-    if (!telefono) {
-      alert("Falta el teléfono en la URL");
+    const { id, telefono } = getInvitationParams();
+    if (!id || !telefono) {
+      setError("Faltan parámetros en la URL");
       return;
     }
 
-    const personas = options.filter((o) => o.checked).map((o) => o.label);
-
-    if (personas.length === 0) {
+    if (selected.size === 0) {
       alert("Seleccioná al menos una persona.");
       return;
     }
 
-    try {
-      setSendLoading(true)
-      const result = await postConfirmation(personas, telefono);
-      alert("Confirmación enviada");
-      result
-      await fetchData()
-      setSendLoading(false)
-      //console.log(result);
-    } catch (error) {
-      alert("Error al enviar la confirmación");
+    if (selected.size > remaining) {
+      alert("La cantidad de confirmados supera la cantidad disponible.");
+      return;
     }
+
+    setSendLoading(true);
+
+    try {
+      const updatedInvitation = await postConfirmation(
+        id,
+        telefono,
+        selected.size,
+      );
+      setInvitation(updatedInvitation);
+      setSelected(new Set());
+      alert("Confirmación enviada");
+    } catch (sendError) {
+      alert(
+        sendError instanceof Error
+          ? sendError.message
+          : "Error al enviar la confirmación.",
+      );
+    } finally {
+      setSendLoading(false);
+    }
+  };
+
+  const renderPerson = (person: InvitationPerson) => {
+    const confirmed = person.index < alreadyConfirmed;
+    const checked = confirmed || selected.has(person.index);
+    const inputId = `person-${person.index}`;
+
+    return (
+      <div className="item" key={person.index}>
+        <label htmlFor={inputId}>{person.name}</label>
+        <input
+          type="checkbox"
+          className="checkbox"
+          id={inputId}
+          checked={checked}
+          disabled={confirmed || sendLoading || allConfirmed}
+          onChange={() => handleToggle(person)}
+        />
+      </div>
+    );
   };
 
   return (
     <section className="invitation">
-      <h2>Invitados:</h2>
-      {sendLoading && (
-        <div className="content-msg">
-          <span className="loader"></span>
-        </div>
-      )}
-
-      {loading && (
-        <div className="content-msg">
-          <p>Cargando datos...</p>
-        </div>
-      )}
-      {error && (
-        <div className="content-msg">
-          <p style={{ color: "red" }}>{error}</p>
-        </div>
-      )}
-
-      {!loading && !error && !sendLoading && (
-        <>
-          <div className="grid-container">
-            {options.map((option, index) => (
-              <div className="item" key={option.id}>
-                <label htmlFor={option.id}>{option.label}</label>
-                <input
-                  type="checkbox"
-                  id={option.id}
-                  checked={option.checked}
-                  disabled={option.disabled}
-                  onChange={() => handleToggle(index)}
-                />
-              </div>
-            ))}
+      <div className="inverter-cover"></div>
+      <div className="content">
+        <h2>Invitados:</h2>
+        {sendLoading && (
+          <div className="content-msg">
+            <span className="loader"></span>
           </div>
+        )}
 
-          <button
-            className="send"
-            onClick={handleConfirm}
-            disabled={
-              allConfirmed ||
-              options.filter((o) => !o.disabled).every((o) => !o.checked)
-            }
-          >
-            Confirmar
-          </button>
-        </>
-      )}
+        {loading && (
+          <div className="content-msg">
+            <p>Cargando datos...</p>
+          </div>
+        )}
+        {error && (
+          <div className="content-msg">
+            <p style={{ color: "red" }}>{error}</p>
+          </div>
+        )}
 
-      <hr />
+        {!loading && !error && !sendLoading && invitation && (
+          <>
+            <div className="grid-container">
+              {invitation.personas.map(renderPerson)}
+            </div>
+
+            <button
+              className="send"
+              onClick={handleConfirm}
+              disabled={
+                allConfirmed || selected.size === 0 || selected.size > remaining
+              }
+            >
+              Confirmar
+            </button>
+          </>
+        )}
+      </div>
+      <div className="img-box rings-box">
+        <img src="assets/icons/rings.webp" alt="rings" />
+      </div>
     </section>
   );
 };
