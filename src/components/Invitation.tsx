@@ -53,7 +53,7 @@ const Invitation: React.FC = () => {
   const allConfirmed = invitation !== null && remaining === 0;
 
   const handleToggle = (person: InvitationPerson) => {
-    if (sendLoading || allConfirmed || person.index < alreadyConfirmed) return;
+    if (sendLoading || allConfirmed || person.confirmado) return;
 
     setSelected((current) => {
       const next = new Set(current);
@@ -75,6 +75,8 @@ const Invitation: React.FC = () => {
       return;
     }
 
+    if (!invitation) return;
+
     if (selected.size === 0) {
       alert("Seleccioná al menos una persona.");
       return;
@@ -85,14 +87,19 @@ const Invitation: React.FC = () => {
       return;
     }
 
+    const nombres = invitation.personas
+      .filter((person) => selected.has(person.index))
+      .map((person) => person.name);
+
+    if (nombres.length !== selected.size) {
+      alert("La selección no coincide con las personas de la invitación.");
+      return;
+    }
+
     setSendLoading(true);
 
     try {
-      const updatedInvitation = await postConfirmation(
-        id,
-        telefono,
-        selected.size,
-      );
+      const updatedInvitation = await postConfirmation(id, telefono, nombres);
       setInvitation(updatedInvitation);
       setSelected(new Set());
       alert("Confirmación enviada");
@@ -102,14 +109,34 @@ const Invitation: React.FC = () => {
           ? sendError.message
           : "Error al enviar la confirmación.",
       );
+      // Resincroniza con el servidor (p. ej. otra persona confirmó al mismo
+      // tiempo) sin marcar a nadie como confirmado por adelantado.
+      await resyncAfterError(id, telefono);
     } finally {
       setSendLoading(false);
     }
   };
 
+  const resyncAfterError = async (id: string, telefono: string) => {
+    try {
+      const fresh = await getInvitation(id, telefono);
+      setInvitation(fresh);
+      setSelected((current) => {
+        const next = new Set<number>();
+        current.forEach((index) => {
+          const person = fresh.personas[index];
+          if (person && !person.confirmado) next.add(index);
+        });
+        return next;
+      });
+    } catch {
+      // Si el resync también falla, se mantiene el estado anterior y el
+      // usuario puede reintentar la operación.
+    }
+  };
+
   const renderPerson = (person: InvitationPerson) => {
-    const confirmed = person.index < alreadyConfirmed;
-    const checked = confirmed || selected.has(person.index);
+    const checked = person.confirmado || selected.has(person.index);
     const inputId = `person-${person.index}`;
 
     return (
@@ -120,7 +147,7 @@ const Invitation: React.FC = () => {
           className="checkbox"
           id={inputId}
           checked={checked}
-          disabled={confirmed || sendLoading || allConfirmed}
+          disabled={person.confirmado || sendLoading || allConfirmed}
           onChange={() => handleToggle(person)}
         />
       </div>

@@ -3,6 +3,7 @@ const APP_URL = import.meta.env.VITE_APP_URL;
 export interface InvitationPerson {
   index: number;
   name: string;
+  confirmado: boolean;
 }
 
 export interface InvitationData {
@@ -27,7 +28,11 @@ const isIndex = (value: unknown): value is number =>
 const isInvitationPerson = (value: unknown): value is InvitationPerson => {
   if (!isRecord(value)) return false;
 
-  return isIndex(value.index) && typeof value.name === "string";
+  return (
+    isIndex(value.index) &&
+    typeof value.name === "string" &&
+    typeof value.confirmado === "boolean"
+  );
 };
 
 const parseInvitation = (value: unknown): InvitationData => {
@@ -55,7 +60,11 @@ const parseInvitation = (value: unknown): InvitationData => {
 
   return {
     id,
-    personas: personas.map((person, index) => ({ ...person, index })),
+    personas: personas.map((person, index) => ({
+      ...person,
+      index,
+      confirmado: person.confirmado === true,
+    })),
     cantidad,
     cantidadConfirmados,
   };
@@ -156,14 +165,14 @@ export const getInvitation = async (
 export const postConfirmation = async (
   id: string,
   telefono: string,
-  cantidadConfirmados: number,
+  nombres: string[],
 ): Promise<InvitationData> => {
   return request(
     getAppUrl(),
     {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ id, telefono, cantidadConfirmados }),
+      body: JSON.stringify({ id, telefono, nombres }),
     },
     parseInvitation,
   );
